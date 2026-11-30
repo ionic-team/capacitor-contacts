@@ -1,3 +1,22 @@
+# [2.0.0](https://github.com/ionic-team/capacitor-contacts/compare/v1.1.0...v2.0.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* **android:** avoid implicit parent project property lookup deprecated in Gradle 9 ([#11](https://github.com/ionic-team/capacitor-contacts/issues/11)) ([ed4490e](https://github.com/ionic-team/capacitor-contacts/commit/ed4490e72831b36d30f195f1f817b996c456774d))
+* **ci:** use -p instead of -b in android publish and move example app to Capacitor 9.0.0 ([#13](https://github.com/ionic-team/capacitor-contacts/issues/13)) ([d0d92bd](https://github.com/ionic-team/capacitor-contacts/commit/d0d92bda0618ed7193fcacf5caedf4986da9b7ec))
+* remove "prepare" for NPM 12 ([#6](https://github.com/ionic-team/capacitor-contacts/issues/6)) ([6d488e8](https://github.com/ionic-team/capacitor-contacts/commit/6d488e838d8327524b17d5fc163a4de7839cb878))
+
+
+### Features
+
+* Align plugin baselines with core ([#7](https://github.com/ionic-team/capacitor-contacts/issues/7)) ([1144e91](https://github.com/ionic-team/capacitor-contacts/commit/1144e91796e701c2e4b1ea48737959967e487835))
+
+
+### BREAKING CHANGES
+
+* Align plugin baselines with Capacitor 9
+
 # [2.0.0-next.3](https://github.com/ionic-team/capacitor-contacts/compare/v2.0.0-next.2...v2.0.0-next.3) (2026-11-30)
 
 
