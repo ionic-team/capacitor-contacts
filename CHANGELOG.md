@@ -1,3 +1,10 @@
+# [2.0.0-next.3](https://github.com/ionic-team/capacitor-contacts/compare/v2.0.0-next.2...v2.0.0-next.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ci:** use -p instead of -b in android publish and move example app to Capacitor 9.0.0 ([#13](https://github.com/ionic-team/capacitor-contacts/issues/13)) ([d0d92bd](https://github.com/ionic-team/capacitor-contacts/commit/d0d92bda0618ed7193fcacf5caedf4986da9b7ec))
+
 # [2.0.0-next.2](https://github.com/ionic-team/capacitor-contacts/compare/v2.0.0-next.1...v2.0.0-next.2) (2026-11-24)
 
 
