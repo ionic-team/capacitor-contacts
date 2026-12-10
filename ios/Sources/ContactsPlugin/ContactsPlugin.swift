@@ -31,6 +31,21 @@ public class ContactsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `CNContactPickerViewController.delegate` is a weak reference.
     private var fieldPickerDelegate: FieldPickerDelegate?
 
+    /// The picker the in-flight call waits on. Lets a new call tell a picker that's still
+    /// up from one that vanished without an answer, and lets late callbacks be ignored.
+    private var activePicker: CNContactPickerViewController?
+
+    /// True from `present` until UIKit confirms the picker is on screen.
+    private var isPresentingPicker = false
+
+    /// A closing sheet takes about a third of a second. Check ten times a second, for up
+    /// to two seconds, before giving up on it.
+    private static let presenterCheckInterval: TimeInterval = 0.1
+    private static let presenterCheckLimit = 20
+
+    /// The out-of-process picker usually shows within a few hundred milliseconds.
+    private static let presentationTimeout: TimeInterval = 4
+
     // MARK: - find
 
     @objc func find(_ call: CAPPluginCall) {
@@ -101,10 +116,7 @@ public class ContactsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// contact's data is returned to the app).
     @objc func pickContact(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard self.pickCall == nil else {
-                self.reject(call, .pendingOperation)
-                return
-            }
+            guard self.canStartPick(call) else { return }
             guard let viewController = self.bridge?.viewController else {
                 self.reject(call, .unknown)
                 return
@@ -131,10 +143,7 @@ public class ContactsPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async {
-            guard self.pickCall == nil else {
-                self.reject(call, .pendingOperation)
-                return
-            }
+            guard self.canStartPick(call) else { return }
             guard let viewController = self.bridge?.viewController else {
                 self.reject(call, .unknown)
                 return
@@ -175,21 +184,112 @@ public class ContactsPlugin: CAPPlugin, CAPBridgedPlugin {
         let call = pickCall
         pickCall = nil
         fieldPickerDelegate = nil
+        // Forget the picker too, so its late callbacks can't settle a newer call.
+        activePicker = nil
+        isPresentingPicker = false
         return call
+    }
+
+    /// Refuses a second pick only while the first one is genuinely in
+    /// flight. A call whose picker vanished without an answer is released instead of
+    /// blocking every pick until the app restarts.
+    ///
+    /// - Parameter call: the new pick call. Rejected with `OS-PLUG-CONT-0003` when busy.
+    /// - Returns: whether the new pick may start.
+    private func canStartPick(_ call: CAPPluginCall) -> Bool {
+        guard pickCall != nil else { return true }
+
+        let isPickerOnScreen = activePicker?.presentingViewController != nil
+        if isPresentingPicker || isPickerOnScreen {
+            reject(call, .pendingOperation)
+            return false
+        }
+
+        // Nothing on screen will ever answer the old call, so settle it.
+        finishPick()?.reject("The contact picker closed without an answer.", ContactsError.unknown.code)
+        return true
     }
 
     /// Presents from the top-most controller so an already-presented modal
     /// doesn't make present() fail silently (stuck pick state).
     ///
+    /// First waits until no earlier picker is on its way out, see
+    /// `presentWhenIdle`. A refusal that still slips through rejects the call after
+    /// `presentationTimeout`, so the caller hears about it.
+    ///
     /// - Parameters:
     ///   - picker: the picker to show.
     ///   - viewController: the controller to start looking for a presenter from.
     private func present(_ picker: CNContactPickerViewController, from viewController: UIViewController) {
+        activePicker = picker
+        isPresentingPicker = true
+        presentWhenIdle(picker, from: viewController, check: 1)
+    }
+
+    /// Presents once a presenter is free, checking again shortly while
+    /// the previous picker is still closing.
+    ///
+    ///     tap ─▶ pick ─▶ Cancel ─▶ tap ─▶ pick ────────────▶ present ✅
+    ///                    └── old sheet slides away ──┘
+    ///
+    /// Before, the second pick presented on the sliding sheet. UIKit refused with
+    /// "… whose view is not in the window hierarchy" and the call never settled.
+    private func presentWhenIdle(_ picker: CNContactPickerViewController, from viewController: UIViewController, check: Int) {
+        // The call settled or was replaced while we waited.
+        guard activePicker === picker else { return }
+
+        guard let presenter = findIdlePresenter(from: viewController) else {
+            guard check < Self.presenterCheckLimit else {
+                // OS-PLUG-CONT-0003: the previous picker is still pending, so this one can't show.
+                failPresentation(.pendingOperation, "The previous contact picker didn't close in time.")
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.presenterCheckInterval) {
+                self.presentWhenIdle(picker, from: viewController, check: check + 1)
+            }
+            return
+        }
+
+        presenter.present(picker, animated: true) {
+            guard self.activePicker === picker else {
+                // Its call already gave up on it. Don't leave a sheet that answers nobody.
+                picker.dismiss(animated: true)
+                return
+            }
+            self.isPresentingPicker = false
+        }
+
+        // UIKit only logs a refused presentation and never runs the completion above.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.presentationTimeout) {
+            guard self.activePicker === picker, self.isPresentingPicker else { return }
+
+            if picker.presentingViewController != nil {
+                // Slow, but it's up.
+                self.isPresentingPicker = false
+            } else {
+                // OS-PLUG-CONT-0002: UIKit didn't present the picker in time.
+                self.failPresentation(.timeout, "The contact picker didn't appear.")
+            }
+        }
+    }
+
+    /// The top-most controller that can present right now, or nil while
+    /// an earlier picker is still around. A settled picker may not have started sliding
+    /// away yet, and stacking ours on it would take ours down with it.
+    private func findIdlePresenter(from viewController: UIViewController) -> UIViewController? {
         var presenter = viewController
         while let presented = presenter.presentedViewController {
+            if presented.isBeingDismissed || presented is CNContactPickerViewController {
+                return nil
+            }
             presenter = presented
         }
-        presenter.present(picker, animated: true)
+        return presenter.transitionCoordinator == nil ? presenter : nil
+    }
+
+    /// Settles a pick whose picker never showed, so it can't block the next one.
+    private func failPresentation(_ error: ContactsError, _ message: String) {
+        finishPick()?.reject(message, error.code)
     }
 
     // MARK: - Implicit permission handling
@@ -220,9 +320,8 @@ public class ContactsPlugin: CAPPlugin, CAPBridgedPlugin {
 
 extension ContactsPlugin: CNContactPickerDelegate {
     public func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
-        let call = pickCall
-        pickCall = nil
-        guard let call = call else { return }
+        // Only the active picker may settle the call.
+        guard picker === activePicker, let call = finishPick() else { return }
         // When the store is readable, re-fetch by identifier for the full key
         // set. Without access (picker needs none), map the picker's contact
         // directly; the mapper guards every key with `isKeyAvailable`.
@@ -234,9 +333,9 @@ extension ContactsPlugin: CNContactPickerDelegate {
     }
 
     public func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
-        let call = pickCall
-        pickCall = nil
-        call?.reject(ContactsError.operationCancelled.message, ContactsError.operationCancelled.code)
+        // Only the active picker may settle the call.
+        guard picker === activePicker, let call = finishPick() else { return }
+        call.reject(ContactsError.operationCancelled.message, ContactsError.operationCancelled.code)
     }
 }
 
