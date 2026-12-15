@@ -1,3 +1,10 @@
+## [2.0.1](https://github.com/ionic-team/capacitor-contacts/compare/v2.0.0...v2.0.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ios:** prevent picker from getting stuck after quick cancel and reopen ([#18](https://github.com/ionic-team/capacitor-contacts/issues/18)) ([17325fb](https://github.com/ionic-team/capacitor-contacts/commit/17325fb3716db9fab9aa1caa70fbce596976524d)), closes [#17](https://github.com/ionic-team/capacitor-contacts/issues/17)
+
 # [2.0.0](https://github.com/ionic-team/capacitor-contacts/compare/v1.1.0...v2.0.0) (2026-11-30)
 
 
