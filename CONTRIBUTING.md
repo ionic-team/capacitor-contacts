@@ -49,5 +49,5 @@ Releases are automated; do not run `npm publish` manually.
   which runs semantic-release (version, changelog, GitHub release, npm publish
   to the `dev`/`next` channel).
 - Releasing `latest` from `main` is a manual dispatch of the same workflow;
-  the Maven Central and CocoaPods publish jobs only run on `main`.
+  the Maven Central publish job only run on `main`.
 - Commit messages follow Conventional Commits; they drive the version bump.
