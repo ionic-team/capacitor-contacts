@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/ionic-team/capacitor-contacts/compare/v1.1.1...v1.1.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **docs:** using latest-8 tag ([40f726c](https://github.com/ionic-team/capacitor-contacts/commit/40f726c3c625086cac75a35956f2ab02fe234e3a))
+
 ## [1.1.1](https://github.com/ionic-team/capacitor-contacts/compare/v1.1.0...v1.1.1) (2026-12-15)
 
 
